@@ -4,6 +4,7 @@ import { SYMBOLS } from "@/lib/smc/symbols";
 import { processSymbol } from "./step";
 import { mergeHealth } from "./health";
 import type { ScanStore, SignalRow, SymbolResult } from "./types";
+import { sendTradeEmail } from "@/lib/alerts/email";
 
 export interface ScanDeps {
   store: ScanStore;
@@ -85,7 +86,13 @@ export async function runScan(deps: ScanDeps): Promise<ScanSummary> {
             updatedSignals++;
           }
           for (const s of res.inserts) {
-            if (await deps.store.insertSignal(s)) newSignals++;
+            if (await deps.store.insertSignal(s)) {
+              newSignals++;
+              // Naya signal insert hote hi email bhejein (background mein, scan ko block kiye bina)
+              sendTradeEmail(s).catch((err) =>
+                console.error("Email alert failed for", sym, err)
+              );
+            }
           }
           if (res.cursorT !== null) newCursors[sym] = res.cursorT;
           scanned++;
