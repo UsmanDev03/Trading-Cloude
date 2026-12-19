@@ -1,0 +1,12 @@
+[build]
+command = "npx next build"
+publish = ".next"
+
+[build.environment]
+NODE_VERSION = "20"
+# The Supabase URL and anon key are public by design (they are inlined into the browser bundle).
+# Without this, Netlify's secrets scanner can fail the build on them.
+SECRETS_SCAN_OMIT_KEYS = "NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY"
+
+[[plugins]]
+package = "@netlify/plugin-nextjs"

@@ -1,0 +1,29 @@
+name: Scan
+
+on:
+  schedule:
+    - cron: "*/5 * * * *" # every 5 minutes (GitHub may delay runs by a few minutes under load)
+  workflow_dispatch: # "Run workflow" button for a manual test
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scan
+  cancel-in-progress: false # never pile up runs if one is slow
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Trigger /api/scan
+        run: node scripts/trigger-scan.mjs
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          SCAN_SECRET: ${{ secrets.SCAN_SECRET }}
+          # 4 calls of 5 coins each stays under Netlify's 10 s function limit; set repo variable SCAN_BATCHES=1 on a faster host
+          SCAN_BATCHES: ${{ vars.SCAN_BATCHES || '4' }}
