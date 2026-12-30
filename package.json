@@ -10,7 +10,14 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "scan": "node scripts/trigger-scan.mjs"
+    "scan": "node scripts/trigger-scan.mjs",
+    "research:download": "tsx scripts/research/download.ts",
+    "research:run": "tsx scripts/research/run.ts",
+    "research:demo": "tsx scripts/research/run.ts --demo",
+    "research:diagnose": "tsx scripts/research/diagnose.ts",
+    "research:publish": "tsx --env-file=.env.local scripts/research/publish-config.ts",
+    "research:round2": "tsx scripts/research/round2.ts",
+    "research:round2:demo": "tsx scripts/research/round2.ts --demo"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
@@ -66,7 +73,6 @@
     "react-hook-form": "^7.53.0",
     "react-resizable-panels": "^2.1.3",
     "recharts": "^2.12.7",
-    "resend": "^6.50.0",
     "sonner": "^1.5.0",
     "tailwind-merge": "^2.5.2",
     "tailwindcss": "3.3.3",
@@ -78,7 +84,9 @@
   "devDependencies": {
     "@testing-library/dom": "^9.3.4",
     "@testing-library/react": "^14.3.1",
+    "fflate": "^0.8.4",
     "jsdom": "^24.1.3",
+    "tsx": "^4.23.16",
     "vitest": "^1.6.0"
   }
 }

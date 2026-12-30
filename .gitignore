@@ -34,3 +34,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# research data and outputs (large / regenerable). config/allowlist.json IS tracked.
+/research/data/
+/research/demo-data/
+/research/out/
+/research/out-demo/
