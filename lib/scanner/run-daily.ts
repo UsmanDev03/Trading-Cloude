@@ -4,6 +4,7 @@ import { SYMBOLS } from "@/lib/smc/symbols";
 import { processDailySymbol } from "./daily";
 import { fetchClosedDailyCandles } from "./daily-candles";
 import type { ScanStore, SymbolResult } from "./types";
+import { mergeHealth } from "./health";
 import { C01_RULE } from "@/lib/research/trend-configs";
 
 export interface DailyScanDeps {
@@ -45,5 +46,20 @@ export async function runDailyScan(deps: DailyScanDeps): Promise<any> {
   }));
 
   await deps.store.saveCursors(newCursors);
+
+  const health = mergeHealth(
+    await deps.store.loadHealth(),
+    {
+      nowIso,
+      scanned: results.filter(r => r.ok).map(r => r.sym),
+      errors: results.filter(r => !r.ok).reduce((acc, r) => ({ ...acc, [r.sym]: r.error }), {}),
+      newSignals: 0,
+      updatedSignals: 0,
+      durationMs: nowFn() - started
+    },
+    symbols
+  );
+  await deps.store.saveHealth(health);
+
   return { scanned: results.length, durationMs: nowFn() - started };
 }

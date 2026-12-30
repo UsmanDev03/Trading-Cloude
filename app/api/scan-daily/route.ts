@@ -10,7 +10,7 @@ async function handle(req: Request) {
   const secret = process.env.SCAN_SECRET;
   if (!secret) return NextResponse.json({ error: "SCAN_SECRET is not configured" }, { status: 503 });
 
-  const auth = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  const auth = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? req.headers.get("x-scan-secret");
   if (auth !== secret) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
