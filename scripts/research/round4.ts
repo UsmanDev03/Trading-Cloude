@@ -5,7 +5,7 @@ import { TREND_CONFIGS } from "@/lib/research/trend-configs";
 import { resampleCandles } from "@/lib/research/round2/resample";
 import { trendTrades, costsOf } from "@/lib/research/round2/trend";
 import { SCENARIOS } from "@/lib/research/scenarios";
-import { DEFAULT_RULES, makeFolds, monthFloor } from "@/lib/research/evaluate";
+import { DEFAULT_RULES, makeFolds } from "@/lib/research/evaluate";
 import { clusterBootstrapMeans, quantile, tradeStats } from "@/lib/research/stats";
 import { ensureDir, parseArgs, rootPath, writeText } from "./common";
 
@@ -69,7 +69,6 @@ async function main() {
       .map(([y]) => y)
       .sort();
 
-    // Walk-forward folds over dev trades
     const minT = allTrades.length ? Math.min(...allTrades.map((x) => x.t)) : 0;
     const maxT = allTrades.length ? Math.max(...allTrades.map((x) => x.exitT)) : 0;
     const folds = makeFolds(minT, maxT, rules);

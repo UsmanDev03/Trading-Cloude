@@ -45,16 +45,15 @@ export function trendTrades(B: Candle[], rule: TrendRule, costs: TrendCosts): Tr
   const closes = B.map((x) => x.c);
   const fast = rule.kind === "ema" ? ema(closes, rule.a) : [], slow = rule.kind === "ema" ? ema(closes, rule.b) : [];
   const warm = Math.max(rule.a, rule.b, 14, ...(rule.c || [])) + (rule.kind === "ema" ? rule.b : 0) + (rule.rs ? 60 : 0);
-  let pos: { idx: number; entry: number; stop: number; risk: number; isLong: boolean } | null = null;
+  let pos: { idx: number; entry: number; stop: number; risk: number; isLong: boolean; partialFilled?: boolean } | null = null;
 
-  const close = (exitIdx: number, price: number) => {
+  const close = (exitIdx: number, price: number, portion: number) => {
     const p = pos!;
     const eff = price * (1 - costs.slipBps / 1e4);
     let r: number;
     if (p.isLong) r = (eff - p.entry) / p.risk - ((costs.feePct / 100) * p.entry) / p.risk;
     else r = (p.entry - eff) / p.risk - ((costs.feePct / 100) * p.entry) / p.risk;
-    out.push({ t: B[p.idx].t, exitT: B[exitIdx].t, r });
-    pos = null;
+    out.push({ t: B[p.idx].t, exitT: B[exitIdx].t, r: r * portion });
   };
 
   const getHigh = (k: number, lookback: number) => {
@@ -66,6 +65,20 @@ export function trendTrades(B: Candle[], rule: TrendRule, costs: TrendCosts): Tr
     let lo = Infinity;
     for (let j = k - lookback; j < k; j++) lo = Math.min(lo, B[j].l);
     return lo;
+  };
+
+  const getTrailingLow = (k: number, posIdx: number) => {
+    let lo = Infinity;
+    const start = Math.max(posIdx, k - 10);
+    for (let j = start; j <= k; j++) lo = Math.min(lo, B[j].l);
+    return lo;
+  };
+
+  const getTrailingHigh = (k: number, posIdx: number) => {
+    let hi = -Infinity;
+    const start = Math.max(posIdx, k - 10);
+    for (let j = start; j <= k; j++) hi = Math.max(hi, B[j].h);
+    return hi;
   };
 
   const entrySignalLong = (k: number) => {
@@ -103,11 +116,47 @@ export function trendTrades(B: Candle[], rule: TrendRule, costs: TrendCosts): Tr
   for (let k = 0; k < n; k++) {
     if (pos && k >= pos.idx) {
       if (pos.isLong) {
-        if (B[k].l <= pos.stop) close(k, Math.min(pos.stop, B[k].o));
-        else if (exitSignalLong(k)) { if (k + 1 < n) close(k + 1, B[k + 1].o); else { pos = null; } }
+        // Partial TP & Trailing Stop logic (mutually exclusive per candle)
+        if (!pos.partialFilled && B[k].h >= pos.entry + pos.risk) {
+          close(k, pos.entry + pos.risk, 0.5);
+          pos.partialFilled = true;
+          pos.stop = pos.entry; // Move stop to break-even
+        } else {
+          const trailLow = getTrailingLow(k, pos.idx);
+          if (pos.partialFilled && B[k].l <= trailLow) {
+            close(k, Math.min(trailLow, B[k].o), 0.5);
+            pos = null;
+          } else if (!pos.partialFilled && B[k].l <= pos.stop) {
+            close(k, Math.min(pos.stop, B[k].o), 1.0);
+            pos = null;
+          } else if (exitSignalLong(k)) {
+            if (k + 1 < n) {
+              close(k + 1, B[k + 1].o, pos.partialFilled ? 0.5 : 1.0);
+            }
+            pos = null;
+          }
+        }
       } else {
-        if (B[k].h >= pos.stop) close(k, Math.max(pos.stop, B[k].o));
-        else if (exitSignalShort(k)) { if (k + 1 < n) close(k + 1, B[k + 1].o); else { pos = null; } }
+        // Short Partial TP & Trailing Stop (mutually exclusive per candle)
+        if (!pos.partialFilled && B[k].l <= pos.entry - pos.risk) {
+          close(k, pos.entry - pos.risk, 0.5);
+          pos.partialFilled = true;
+          pos.stop = pos.entry; // Move stop to break-even
+        } else {
+          const trailHigh = getTrailingHigh(k, pos.idx);
+          if (pos.partialFilled && B[k].h >= trailHigh) {
+            close(k, Math.max(trailHigh, B[k].o), 0.5);
+            pos = null;
+          } else if (!pos.partialFilled && B[k].h >= pos.stop) {
+            close(k, Math.max(pos.stop, B[k].o), 1.0);
+            pos = null;
+          } else if (exitSignalShort(k)) {
+            if (k + 1 < n) {
+              close(k + 1, B[k + 1].o, pos.partialFilled ? 0.5 : 1.0);
+            }
+            pos = null;
+          }
+        }
       }
     }
     if (!pos && k >= warm && k + 1 < n && Number.isFinite(atr[k]) && atr[k] > 0 && rsFilter(k)) {

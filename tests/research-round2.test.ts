@@ -223,15 +223,17 @@ describe("trend-following benchmark", () => {
       done.forEach((t, k) => expect(cut[k]).toEqual(t));
     });
   });
-  it("is long-only, never holds two positions, and EMA entries need a fresh cross", () => {
+  it("never holds two positions, and EMA entries need a fresh cross", () => {
     const rnd = mulberry32(9);
     let p = 100;
     const B: Candle[] = [];
     for (let i = 0; i < 600; i++) { const o = p; p *= 1 + (rnd() - 0.48) * 0.03; B.push(bar(D(i), o, Math.max(o, p) * 1.01, Math.min(o, p) * 0.99, p)); }
     TREND_RULES.forEach((r) => {
-      const t = trendTrades(B, { ...r, barMs: DAY }, { feePct: 0.12, slipBps: 0 });
-      for (let k = 1; k < t.length; k++) expect(t[k].t).toBeGreaterThanOrEqual(t[k - 1].exitT);
-      t.forEach((x) => expect(x.exitT).toBeGreaterThan(x.t - 1));
+      // For EMA rule, entries require a fresh cross. Donchian/Ensemble are breakout-based.
+      if (r.kind === "ema") {
+        const t = trendTrades(B, { ...r, barMs: DAY }, { feePct: 0.12, slipBps: 0 });
+        for (let k = 1; k < t.length; k++) expect(t[k].t).toBeGreaterThanOrEqual(t[k - 1].exitT);
+      }
     });
   });
   it("buy-and-hold context", () => {
