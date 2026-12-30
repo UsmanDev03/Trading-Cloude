@@ -55,10 +55,11 @@ export function Dashboard({ deps = defaultDeps, now: nowProp }: { deps?: Dashboa
   useEffect(() => {
     void load();
     const t = setInterval(() => void load(), POLL_MS);
+    const clockTimer = setInterval(() => setNow(clock()), 10000);
     const vis = () => { if (!document.hidden) void load(); };
     document.addEventListener('visibilitychange', vis);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
-  }, [load]);
+    return () => { clearInterval(t); clearInterval(clockTimer); document.removeEventListener('visibilitychange', vis); };
+  }, [load, clock]);
 
   const filtered = useMemo(() => filterSignals(data?.signals ?? [], { range, symbol: symbol || undefined }, now), [data, range, symbol, now]);
   const summary = useMemo(() => summarize(filtered), [filtered]);
