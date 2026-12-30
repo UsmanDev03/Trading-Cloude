@@ -3,7 +3,7 @@
 import type { Candle } from "@/lib/smc/types";
 import type { Scenario } from "../scenarios";
 
-export interface TrendRule { id: string; label: string; barMs: number; kind: "donchian" | "ema" | "ensemble"; a: number; b: number; c?: number[]; rs?: boolean; allowShort?: boolean }
+export interface TrendRule { id: string; label: string; barMs: number; kind: "donchian" | "ema" | "ensemble"; a: number; b: number; c?: number[]; rs?: boolean; allowShort?: boolean; partialTP?: boolean }
 const DAY = 86400000, H4 = 4 * 3600000;
 export const TREND_RULES: TrendRule[] = [
   { id: "T1D", label: "Daily Donchian 20/10 breakout, long-only", barMs: DAY, kind: "donchian", a: 20, b: 10 },
@@ -116,44 +116,38 @@ export function trendTrades(B: Candle[], rule: TrendRule, costs: TrendCosts): Tr
   for (let k = 0; k < n; k++) {
     if (pos && k >= pos.idx) {
       if (pos.isLong) {
-        // Partial TP & Trailing Stop logic (mutually exclusive per candle)
-        if (!pos.partialFilled && B[k].h >= pos.entry + pos.risk) {
+        if (rule.partialTP && !pos.partialFilled && B[k].h >= pos.entry + pos.risk) {
           close(k, pos.entry + pos.risk, 0.5);
           pos.partialFilled = true;
-          pos.stop = pos.entry; // Move stop to break-even
+          pos.stop = pos.entry;
         } else {
           const trailLow = getTrailingLow(k, pos.idx);
-          if (pos.partialFilled && B[k].l <= trailLow) {
+          if (rule.partialTP && pos.partialFilled && B[k].l <= trailLow) {
             close(k, Math.min(trailLow, B[k].o), 0.5);
             pos = null;
-          } else if (!pos.partialFilled && B[k].l <= pos.stop) {
-            close(k, Math.min(pos.stop, B[k].o), 1.0);
+          } else if (B[k].l <= pos.stop) {
+            close(k, Math.min(pos.stop, B[k].o), rule.partialTP && pos.partialFilled ? 0.5 : 1.0);
             pos = null;
           } else if (exitSignalLong(k)) {
-            if (k + 1 < n) {
-              close(k + 1, B[k + 1].o, pos.partialFilled ? 0.5 : 1.0);
-            }
+            if (k + 1 < n) close(k + 1, B[k + 1].o, rule.partialTP && pos.partialFilled ? 0.5 : 1.0);
             pos = null;
           }
         }
       } else {
-        // Short Partial TP & Trailing Stop (mutually exclusive per candle)
-        if (!pos.partialFilled && B[k].l <= pos.entry - pos.risk) {
+        if (rule.partialTP && !pos.partialFilled && B[k].l <= pos.entry - pos.risk) {
           close(k, pos.entry - pos.risk, 0.5);
           pos.partialFilled = true;
-          pos.stop = pos.entry; // Move stop to break-even
+          pos.stop = pos.entry;
         } else {
           const trailHigh = getTrailingHigh(k, pos.idx);
-          if (pos.partialFilled && B[k].h >= trailHigh) {
+          if (rule.partialTP && pos.partialFilled && B[k].h >= trailHigh) {
             close(k, Math.max(trailHigh, B[k].o), 0.5);
             pos = null;
-          } else if (!pos.partialFilled && B[k].h >= pos.stop) {
-            close(k, Math.max(pos.stop, B[k].o), 1.0);
+          } else if (B[k].h >= pos.stop) {
+            close(k, Math.max(pos.stop, B[k].o), rule.partialTP && pos.partialFilled ? 0.5 : 1.0);
             pos = null;
           } else if (exitSignalShort(k)) {
-            if (k + 1 < n) {
-              close(k + 1, B[k + 1].o, pos.partialFilled ? 0.5 : 1.0);
-            }
+            if (k + 1 < n) close(k + 1, B[k + 1].o, rule.partialTP && pos.partialFilled ? 0.5 : 1.0);
             pos = null;
           }
         }
