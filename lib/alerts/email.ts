@@ -67,7 +67,7 @@ export async function sendTradeEmail(signal: NewSignal) {
   try {
     await transporter.sendMail({
       from: `"Trading Alert" <${gmailUser}>`,
-      to: ['usmanhaider03@gmail.com', 'romeoumar2211@gmail.com'],
+      to: ['usmanhadier03@gmail.com', 'romeoumar2211@gmail.com'],
       subject: `Trade Signal: ${signal.symbol} ${direction} (Grade ${signal.grade}, Score ${signal.score}/10)`,
       html: htmlContent,
     });
