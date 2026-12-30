@@ -3,7 +3,7 @@
 import type { Candle } from "@/lib/smc/types";
 import type { Scenario } from "../scenarios";
 
-export interface TrendRule { id: string; label: string; barMs: number; kind: "donchian" | "ema" | "ensemble"; a: number; b: number; c?: number[]; rs?: boolean }
+export interface TrendRule { id: string; label: string; barMs: number; kind: "donchian" | "ema" | "ensemble"; a: number; b: number; c?: number[]; rs?: boolean; allowShort?: boolean }
 const DAY = 86400000, H4 = 4 * 3600000;
 export const TREND_RULES: TrendRule[] = [
   { id: "T1D", label: "Daily Donchian 20/10 breakout, long-only", barMs: DAY, kind: "donchian", a: 20, b: 10 },
@@ -45,12 +45,14 @@ export function trendTrades(B: Candle[], rule: TrendRule, costs: TrendCosts): Tr
   const closes = B.map((x) => x.c);
   const fast = rule.kind === "ema" ? ema(closes, rule.a) : [], slow = rule.kind === "ema" ? ema(closes, rule.b) : [];
   const warm = Math.max(rule.a, rule.b, 14, ...(rule.c || [])) + (rule.kind === "ema" ? rule.b : 0) + (rule.rs ? 60 : 0);
-  let pos: { idx: number; entry: number; stop: number; risk: number } | null = null;
+  let pos: { idx: number; entry: number; stop: number; risk: number; isLong: boolean } | null = null;
 
   const close = (exitIdx: number, price: number) => {
     const p = pos!;
     const eff = price * (1 - costs.slipBps / 1e4);
-    const r = (eff - p.entry) / p.risk - ((costs.feePct / 100) * p.entry) / p.risk;
+    let r: number;
+    if (p.isLong) r = (eff - p.entry) / p.risk - ((costs.feePct / 100) * p.entry) / p.risk;
+    else r = (p.entry - eff) / p.risk - ((costs.feePct / 100) * p.entry) / p.risk;
     out.push({ t: B[p.idx].t, exitT: B[exitIdx].t, r });
     pos = null;
   };
@@ -60,48 +62,62 @@ export function trendTrades(B: Candle[], rule: TrendRule, costs: TrendCosts): Tr
     for (let j = k - lookback; j < k; j++) hi = Math.max(hi, B[j].h);
     return hi;
   };
+  const getLow = (k: number, lookback: number) => {
+    let lo = Infinity;
+    for (let j = k - lookback; j < k; j++) lo = Math.min(lo, B[j].l);
+    return lo;
+  };
 
-  const entrySignal = (k: number) => {
-    if (rule.kind === "donchian") {
-      return B[k].c > getHigh(k, rule.a);
-    }
-    if (rule.kind === "ema") {
-      return fast[k] > slow[k] && fast[k - 1] <= slow[k - 1];
-    }
+  const entrySignalLong = (k: number) => {
+    if (rule.kind === "donchian") return B[k].c > getHigh(k, rule.a);
     if (rule.kind === "ensemble") {
       const lookbacks = [rule.a, ...(rule.c || [])];
-      const hits = lookbacks.filter((lb) => B[k].c > getHigh(k, lb)).length;
-      if (rule.id === "C04") return hits >= 2; // 2/3 voting
-      return hits === lookbacks.length; // All must agree
+      return lookbacks.filter((lb) => B[k].c > getHigh(k, lb)).length === lookbacks.length;
+    }
+    return false;
+  };
+  const entrySignalShort = (k: number) => {
+    if (rule.kind === "donchian") return B[k].c < getLow(k, rule.a);
+    if (rule.kind === "ensemble") {
+      const lookbacks = [rule.a, ...(rule.c || [])];
+      return lookbacks.filter((lb) => B[k].c < getLow(k, lb)).length === lookbacks.length;
     }
     return false;
   };
 
-  const exitSignal = (k: number) => {
-    if (rule.kind === "donchian" || rule.kind === "ensemble") {
-      let lo = Infinity;
-      for (let j = k - rule.b; j < k; j++) lo = Math.min(lo, B[j].l);
-      return B[k].c < lo;
-    }
+  const exitSignalLong = (k: number) => {
+    if (rule.kind === "donchian" || rule.kind === "ensemble") return B[k].c < getLow(k, rule.b);
     return fast[k] < slow[k];
+  };
+  const exitSignalShort = (k: number) => {
+    if (rule.kind === "donchian" || rule.kind === "ensemble") return B[k].c > getHigh(k, rule.b);
+    return fast[k] > slow[k];
   };
 
   const rsFilter = (k: number) => {
     if (!rule.rs) return true;
-    // Simple absolute momentum as RS proxy since we are per-coin here
-    // In a real cross-sectional, we would compare to other coins
     const ret60 = B[k].c / B[k - 60].c - 1;
     return ret60 > 0;
   };
 
   for (let k = 0; k < n; k++) {
     if (pos && k >= pos.idx) {
-      if (B[k].l <= pos.stop) close(k, Math.min(pos.stop, B[k].o)); // stop first, gap-aware
-      else if (exitSignal(k)) { if (k + 1 < n) close(k + 1, B[k + 1].o); else { pos = null; } }
+      if (pos.isLong) {
+        if (B[k].l <= pos.stop) close(k, Math.min(pos.stop, B[k].o));
+        else if (exitSignalLong(k)) { if (k + 1 < n) close(k + 1, B[k + 1].o); else { pos = null; } }
+      } else {
+        if (B[k].h >= pos.stop) close(k, Math.max(pos.stop, B[k].o));
+        else if (exitSignalShort(k)) { if (k + 1 < n) close(k + 1, B[k + 1].o); else { pos = null; } }
+      }
     }
-    if (!pos && k >= warm && k + 1 < n && Number.isFinite(atr[k]) && atr[k] > 0 && entrySignal(k) && rsFilter(k)) {
-      const entry = B[k + 1].o, risk = 2 * atr[k];
-      pos = { idx: k + 1, entry, stop: entry - risk, risk };
+    if (!pos && k >= warm && k + 1 < n && Number.isFinite(atr[k]) && atr[k] > 0 && rsFilter(k)) {
+      if (entrySignalLong(k)) {
+        const entry = B[k + 1].o, risk = 2 * atr[k];
+        pos = { idx: k + 1, entry, stop: entry - risk, risk, isLong: true };
+      } else if (rule.allowShort && entrySignalShort(k)) {
+        const entry = B[k + 1].o, risk = 2 * atr[k];
+        pos = { idx: k + 1, entry, stop: entry + risk, risk, isLong: false };
+      }
     }
   }
   return out;

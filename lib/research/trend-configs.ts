@@ -8,7 +8,16 @@ export interface FilterConfig { id: string; label: string; spec: Clause[]; trend
 const DAY = 86400000;
 const T_DONCHIAN: TrendRule = { id: "T1D", label: "Daily Donchian 20/10 breakout, long-only", barMs: DAY, kind: "donchian", a: 20, b: 10 };
 const T_EMA: TrendRule = { id: "T2D", label: "Daily EMA 20/100 cross, long-only", barMs: DAY, kind: "ema", a: 20, b: 100 };
-export const C01_RULE: TrendRule = { id: "C01", label: "Daily Donchian 20/40 breakout", barMs: DAY, kind: "ensemble", a: 20, b: 10, c: [40] };
+export const C01_RULE: TrendRule = {
+  id: "C01",
+  label: "Daily Donchian 20/40 breakout",
+  barMs: DAY,
+  kind: "ensemble",
+  a: 20,
+  b: 10,
+  c: [40],
+  allowShort: true
+};
 const C02_RULE: TrendRule = { id: "C02", label: "Daily Donchian 20/40/60 breakout", barMs: DAY, kind: "ensemble", a: 20, b: 10, c: [40, 60] };
 const C03_RULE: TrendRule = { id: "C03", label: "Daily Donchian 20/10 + RS filter", barMs: DAY, kind: "donchian", a: 20, b: 10, rs: true };
 const C04_RULE: TrendRule = { id: "C04", label: "Daily Donchian 20/40/80 voting (2/3)", barMs: DAY, kind: "ensemble", a: 20, b: 10, c: [40, 80] };
